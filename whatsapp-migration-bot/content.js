@@ -64,6 +64,25 @@ function sendButton() {
   return null;
 }
 
+// Messages reçus (bulles de gauche) actuellement affichés dans la conversation.
+function incomingRows() {
+  const rows = [];
+  for (const el of document.querySelectorAll("#main [data-id]")) {
+    if (el.parentElement && el.parentElement.closest("[data-id]")) continue; // message cité
+    const id = el.getAttribute("data-id") || "";
+    const isIn = id.startsWith("false_") || el.classList.contains("message-in") || el.querySelector(".message-in");
+    const isOut = id.startsWith("true_") || el.classList.contains("message-out") || el.querySelector(".message-out");
+    if (isIn && !isOut) rows.push(el);
+  }
+  return rows;
+}
+
+function messageText(row) {
+  const span = row.querySelector("span.selectable-text");
+  const pre = row.querySelector("[data-pre-plain-text]");
+  return ((span && span.innerText) || (pre && pre.innerText) || "").trim();
+}
+
 const actions = {
   ping: () => ({ ok: true, ready: !!document.querySelector("#side, #pane-side") }),
 
@@ -98,6 +117,16 @@ const actions = {
   composerText: () => {
     const ed = editor();
     return { ok: !!ed, text: ed ? ed.innerText.replace(/\u200b/g, "").trim() : null };
+  },
+
+  incomingIds: () => ({ ok: true, ids: incomingRows().map((r) => r.getAttribute("data-id")) }),
+
+  incoming: ({ exclude }) => {
+    const skip = new Set(exclude || []);
+    const messages = incomingRows()
+      .filter((r) => !skip.has(r.getAttribute("data-id")))
+      .map((r) => ({ id: r.getAttribute("data-id"), text: messageText(r) }));
+    return { ok: true, messages };
   },
 
   send: () => {
