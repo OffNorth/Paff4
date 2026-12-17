@@ -5,6 +5,9 @@
 <style>
   body { font: 13px system-ui, sans-serif; width: 340px; margin: 0; padding: 12px; color: #111; }
   h1 { font-size: 15px; margin: 0 0 10px; }
+  h2 { font-size: 13px; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid #e5e7eb; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
   label { display: block; margin: 8px 0 3px; font-weight: 600; }
   input[type=text], input[type=number], textarea { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
   textarea { height: 56px; resize: vertical; }
@@ -44,15 +47,39 @@
     </div>
   </div>
 
+  <h2>Telegram</h2>
+  <label for="tgToken">Token du bot</label>
+  <input type="text" id="tgToken" placeholder="123456:ABC… (via @BotFather)">
+  <label for="tgChat">Chat ID</label>
+  <input type="text" id="tgChat" placeholder="ex. 123456789 ou -100…">
+  <label><input type="checkbox" id="waitReply"> Attendre la réponse de l'agent</label>
+  <label for="replyTimeoutSec">Attente max de la réponse (s)</label>
+  <input type="number" id="replyTimeoutSec" min="10" step="10">
+
+  <details>
+    <summary>Liens des boutons</summary>
+    <div class="hint">{mint} = adresse du token, {pair} = adresse de la pool. Vide = pas de bouton.</div>
+    <label for="linkAxiom">Axiom</label>
+    <input type="text" id="linkAxiom">
+    <label for="linkTerminal">Terminal</label>
+    <input type="text" id="linkTerminal">
+    <label for="linkFomo">Fomo</label>
+    <input type="text" id="linkFomo">
+  </details>
+
   <div class="buttons">
     <button class="primary" id="save">Enregistrer</button>
     <button id="test">Envoyer un test</button>
     <button id="clear">Vider la file</button>
   </div>
+  <div class="buttons">
+    <button id="testTg">Tester Telegram</button>
+  </div>
 
   <div class="status" id="status"></div>
   <ul id="history"></ul>
 
+  <script src="defaults.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -1,13 +1,7 @@
 // Écoute les migrations Pump.fun (PumpPortal) et les envoie à un contact WhatsApp Web.
 
 const WS_URL = "wss://pumpportal.fun/api/data";
-const DEFAULTS = {
-  enabled: true,
-  contact: "",
-  template: "Nouveau token migré : {name} (${symbol}) — MC ${mc} — CA : {mint}",
-  minMc: 0,
-  intervalSec: 30,
-};
+importScripts("defaults.js");
 const MAX_QUEUE = 30;
 const MAX_ATTEMPTS = 3;
 
@@ -92,11 +86,12 @@ async function lookup(mint) {
           name: best.baseToken && best.baseToken.name,
           symbol: best.baseToken && best.baseToken.symbol,
           mc: best.marketCap || best.fdv || null,
+          pair: best.pairAddress || null,
         };
       }
     } catch {}
   }
-  return { name: null, symbol: null, mc: null };
+  return { name: null, symbol: null, mc: null, pair: null };
 }
 
 function fmtUsd(n) {
@@ -138,13 +133,13 @@ async function onMigration(mint) {
     await addHistory({ mint, ok: false, skipped: true, error: `MC $${fmtUsd(info.mc)} < minimum` });
     return;
   }
-  await enqueue(buildText(s.template, { ...info, mint }), mint);
+  await enqueue(buildText(s.template, { ...info, mint }), mint, { ...info, mint });
 }
 
 // ---------- file d'envoi ----------
-async function enqueue(text, mint = null) {
+async function enqueue(text, mint = null, info = null) {
   const { queue = [] } = await store.get("queue");
-  queue.push({ text, mint, attempts: 0, addedAt: Date.now() });
+  queue.push({ text, mint, info, attempts: 0, addedAt: Date.now() });
   await store.set({ queue: queue.slice(-MAX_QUEUE) });
   processQueue();
 }
@@ -175,9 +170,9 @@ async function processQueue() {
 
       const snapshot = new Set(queue.map(key));
       const item = queue[0];
+      let before = null;
       try {
-        await sendToWhatsApp(tabs[0].id, s.contact, item.text);
-        await addHistory({ mint: item.mint, text: item.text, ok: true });
+        before = await sendToWhatsApp(tabs[0].id, s.contact, item.text);
         await setStatus({ lastError: null });
         queue.shift();
       } catch (err) {
@@ -188,6 +183,8 @@ async function processQueue() {
           queue.shift();
         }
       }
+      if (before) await afterSend(tabs[0].id, s, item, before);
+
       // La file a pu recevoir de nouveaux éléments pendant l'envoi : on les garde.
       const { queue: latest = [] } = await store.get("queue");
       const fresh = latest.filter((i) => !snapshot.has(key(i)));
@@ -243,7 +240,7 @@ async function sendByName(tabId, name, text) {
     }, 15000, 1000);
     if (!opened) throw new Error(`Conversation « ${name} » introuvable`);
   }
-  await typeAndSend(tabId, text, true);
+  return typeAndSend(tabId, text, true);
 }
 
 async function sendByPhone(tabId, digits, text) {
@@ -255,7 +252,7 @@ async function sendByPhone(tabId, digits, text) {
     return r?.text;
   }, 45000, 1000);
   if (!prefilled) throw new Error("Numéro invalide ou WhatsApp Web pas chargé");
-  await typeAndSend(tabId, text, false);
+  return typeAndSend(tabId, text, false);
 }
 
 async function typeAndSend(tabId, text, type) {
@@ -268,16 +265,115 @@ async function typeAndSend(tabId, text, type) {
   const typed = await waitFor(async () => (await cs(tabId, { a: "composerText" }))?.text?.includes(head), 5000);
   if (!typed) throw new Error("Le texte n'a pas pu être saisi");
 
+  // messages reçus déjà affichés : tout ce qui arrive ensuite = réponse de l'agent
+  const before = (await cs(tabId, { a: "incomingIds" }))?.ids || [];
   const s = await cs(tabId, { a: "send" });
   if (!s?.ok) throw new Error(s?.error || "envoi impossible");
   const sent = await waitFor(async () => (await cs(tabId, { a: "composerText" }))?.text === "", 8000);
   if (!sent) throw new Error("Le message n'est pas parti");
+  return before;
+}
+
+// ---------- réponse de l'agent → Telegram ----------
+const REPLY_SETTLE_MS = 6000; // la réponse est complète quand rien ne change pendant 6 s
+
+async function waitReply(tabId, before, timeoutSec) {
+  const end = Date.now() + timeoutSec * 1000;
+  let last = "";
+  let stableSince = 0;
+  while (Date.now() < end) {
+    const r = await cs(tabId, { a: "incoming", exclude: before });
+    const text = ((r && r.messages) || []).map((m) => m.text).filter(Boolean).join("\n\n");
+    if (text) {
+      if (text !== last) {
+        last = text;
+        stableSince = Date.now();
+      } else if (Date.now() - stableSince >= REPLY_SETTLE_MS) {
+        return text;
+      }
+    }
+    await sleep(1000);
+  }
+  return last || null;
+}
+
+async function afterSend(tabId, s, item, before) {
+  let reply = null;
+  try {
+    if (s.waitReply) reply = await waitReply(tabId, before, s.replyTimeoutSec);
+    if (s.tgToken && s.tgChat) await sendTelegram(s, item, reply);
+    await addHistory({ mint: item.mint, text: item.text, ok: true, reply });
+  } catch (err) {
+    const error = String(err.message || err);
+    await setStatus({ lastError: error });
+    await addHistory({ mint: item.mint, text: item.text, ok: true, reply, error });
+  }
+}
+
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fillLink = (url, info) => url.replace(/\{mint\}/g, info.mint).replace(/\{pair\}/g, info.pair || info.mint);
+
+function telegramPayload(s, item, reply) {
+  const i = item.info;
+  const lines = [];
+  if (i) {
+    lines.push(`🚀 <b>${esc(i.name || "?")}</b> ($${esc(i.symbol || "?")}) — MC $${fmtUsd(i.mc)}`);
+    lines.push(`<code>${esc(i.mint)}</code>`);
+  } else {
+    lines.push(esc(item.text));
+  }
+  lines.push("");
+  if (reply) {
+    const short = reply.length > 3000 ? reply.slice(0, 3000) + "…" : reply;
+    lines.push(`🤖 <b>Réponse de l'agent :</b>\n${esc(short)}`);
+  } else if (s.waitReply) {
+    lines.push("⏳ Pas de réponse de l'agent");
+  }
+  const buttons = i
+    ? [["Axiom", s.linkAxiom], ["Terminal", s.linkTerminal], ["Fomo", s.linkFomo], ["Dex", "https://dexscreener.com/solana/{mint}"]]
+        .filter(([, url]) => url)
+        .map(([text, url]) => ({ text, url: fillLink(url, i) }))
+    : [];
+  return { text: lines.join("\n").trim(), buttons };
+}
+
+async function tgSend(s, text, buttons) {
+  const body = { chat_id: s.tgChat, text, parse_mode: "HTML", disable_web_page_preview: true };
+  if (buttons && buttons.length) body.reply_markup = { inline_keyboard: [buttons] };
+  const r = await fetch(`https://api.telegram.org/bot${s.tgToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  return data.ok ? null : data.description || `HTTP ${r.status}`;
+}
+
+async function sendTelegram(s, item, reply) {
+  const { text, buttons } = telegramPayload(s, item, reply);
+  let err = await tgSend(s, text, buttons);
+  if (err && buttons.length && /button|url/i.test(err)) {
+    // un lien de bouton refusé : on renvoie avec les liens dans le texte
+    const links = buttons.map((b) => `<a href="${esc(b.url)}">${b.text}</a>`).join(" · ");
+    err = await tgSend(s, text + "\n\n" + links, null);
+  }
+  if (err) throw new Error("Telegram : " + err);
 }
 
 // ---------- messages du popup ----------
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg?.a === "test") {
     enqueue("Test de l'extension Migrations → WhatsApp ✅").then(() => reply({ ok: true }));
+    return true;
+  }
+  if (msg?.a === "testTelegram") {
+    getSettings()
+      .then((s) => {
+        if (!s.tgToken || !s.tgChat) throw new Error("Token ou chat Telegram manquant");
+        return tgSend(s, "Test de l'extension Migrations → WhatsApp ✅", null);
+      })
+      .then((err) => reply(err ? { ok: false, error: err } : { ok: true }))
+      .catch((e) => reply({ ok: false, error: String(e.message || e) }));
     return true;
   }
   if (msg?.a === "settingsChanged") {
