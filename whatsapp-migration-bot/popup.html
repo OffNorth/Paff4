@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px system-ui, sans-serif; width: 340px; margin: 0; padding: 12px; color: #111; }
+  h1 { font-size: 15px; margin: 0 0 10px; }
+  label { display: block; margin: 8px 0 3px; font-weight: 600; }
+  input[type=text], input[type=number], textarea { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
+  textarea { height: 56px; resize: vertical; }
+  .hint { color: #666; font-size: 11px; margin-top: 2px; }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  .buttons { display: flex; gap: 6px; margin-top: 10px; }
+  button { flex: 1; padding: 7px; border: 0; border-radius: 6px; cursor: pointer; font: inherit; background: #e5e7eb; }
+  button.primary { background: #16a34a; color: #fff; }
+  .status { margin-top: 12px; padding: 8px; background: #f3f4f6; border-radius: 6px; line-height: 1.5; }
+  .err { color: #b91c1c; }
+  ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: 160px; overflow: auto; }
+  li { padding: 4px 0; border-top: 1px solid #eee; font-size: 11px; word-break: break-all; }
+</style>
+</head>
+<body>
+  <h1>Migrations → WhatsApp</h1>
+
+  <label><input type="checkbox" id="enabled"> Actif</label>
+
+  <label for="contact">Contact de l'agent</label>
+  <input type="text" id="contact" placeholder="Nom exact du contact ou numéro (+33…)">
+  <div class="hint">Nom tel qu'affiché dans WhatsApp, ou numéro avec indicatif.</div>
+
+  <label for="template">Message</label>
+  <textarea id="template"></textarea>
+  <div class="hint">Variables : {name} {symbol} {mc} {mint} {dex} {pump}</div>
+
+  <div class="row">
+    <div>
+      <label for="minMc">MC minimum ($)</label>
+      <input type="number" id="minMc" min="0" step="1000">
+    </div>
+    <div>
+      <label for="intervalSec">Délai entre envois (s)</label>
+      <input type="number" id="intervalSec" min="10" step="5">
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button class="primary" id="save">Enregistrer</button>
+    <button id="test">Envoyer un test</button>
+    <button id="clear">Vider la file</button>
+  </div>
+
+  <div class="status" id="status"></div>
+  <ul id="history"></ul>
+
+  <script src="popup.js"></script>
+</body>
+</html>
