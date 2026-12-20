@@ -18,7 +18,7 @@ ffmpeg -y -hide_banner -loglevel error -framerate 24 -i "$IN" \
     eq=saturation=1.3:contrast=0.95:gamma_r=1.04:gamma_b=0.96,
     noise=alls=16:allf=t,
     tmix=frames=2:weights='1 0.35'[v];
-  [v][1:v]blend=c0_mode=multiply:c1_mode=normal:c2_mode=normal,
+  [v][1:v]blend=c0_mode=multiply:c1_mode=normal:c2_mode=normal:shortest=1,
     vignette=angle=PI/4.5,
     rgbashift=rh=-18:gh=10:bh=24:enable='lt(mod(t\,3.7)\,0.12)',
     drawbox=x=0:y='ih-46-mod(t*220\,ih/3)':w=iw:h=14:color=white@0.18:t=fill:enable='lt(mod(t\,2.9)\,0.25)',
