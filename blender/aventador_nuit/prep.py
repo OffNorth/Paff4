@@ -24,7 +24,7 @@ for o in list(scn.objects):
 
 # --- portes : remet les os des portes en position de repos (fermées) ---
 arm = bpy.data.objects["Armature"]
-for b in ("Bone", "Bone.001", "Bone.002"):
+for b in ("Bone", "Bone.001", "Bone.002", "Bone.005"):   # Bone.005 = direction (roues avant braquées)
     pb = arm.pose.bones[b]
     pb.rotation_quaternion = (1, 0, 0, 0); pb.rotation_euler = (0, 0, 0); pb.location = (0, 0, 0)
 
@@ -74,7 +74,7 @@ PAINT   = principled("Peinture_BleuElectrique", (0.005, 0.06, 0.55), metal=0.75,
 BLACK   = principled("NoirBrillant", (0.01, 0.01, 0.012), rough=0.25, coat=0.6)
 MATTE   = principled("NoirMat", (0.015, 0.015, 0.015), rough=0.6)
 METAL   = principled("Metal", (0.55, 0.55, 0.56), metal=1.0, rough=0.3)
-RIM     = principled("Jante_Gunmetal", (0.06, 0.065, 0.07), metal=1.0, rough=0.22)
+RIM     = principled("Jante_Argent", (0.45, 0.46, 0.48), metal=1.0, rough=0.2)
 TIRE    = principled("Pneu", (0.018, 0.018, 0.018), rough=0.8)
 CALIPER = principled("Etrier_Orange", (0.95, 0.35, 0.02), rough=0.3, coat=0.5)
 HEAD    = principled("Phare_LED", (1, 1, 1), emit=((0.8, 0.9, 1.0), 40))

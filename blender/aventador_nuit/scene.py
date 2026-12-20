@@ -77,6 +77,10 @@ for center, radius in AXLES:
         if (c - center).length < 0.6 and max(size) < 2.0 and \
            not any(s.material and s.material.name.startswith("Etrier") for s in o.material_slots):
             parts.append(o)
+    # les étriers étaient enfants du pneu : on les détache pour qu'ils ne tournent pas
+    for o in car_objs:
+        if o.parent in parts and o not in parts:
+            mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
     for o in parts:
         # fige lattice/edge split pour que la roue tourne sans se déformer
         if o.modifiers:
@@ -188,7 +192,7 @@ for dx in (-1.6, 1.6):
     set_parent(lo, rig)
 ld = bpy.data.lights.new("LueurFeux", "AREA"); ld.energy = 800; ld.size = 4; ld.color = (1.0, 0.05, 0.02)
 lo = bpy.data.objects.new("LueurFeux", ld); scn.collection.objects.link(lo)
-lo.location = (CAR_C.x, -21.5, 1.4); lo.rotation_euler = (math.radians(-90), 0, 0); set_parent(lo, rig)
+lo.location = (CAR_C.x, -21.5, 1.4); lo.rotation_euler = (math.radians(90), 0, 0); set_parent(lo, rig)   # éclaire vers l'arrière
 
 for name, loc, e, size, col in (("Lune", (2.5, -27.4, 18), 6000, 20, (0.55, 0.65, 1.0)),
                                  ("Reflet", (-12, -27.4, 6), 2500, 12, (0.7, 0.8, 1.0))):
